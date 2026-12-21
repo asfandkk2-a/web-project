@@ -61,6 +61,31 @@ local MongoDB instance.
    deployed frontend, set VITE_API_URL to the deployed API URL ending in /api
    when building, and set CLIENT_URL and HOST on the backend appropriately.
 
+## Deploy the full app on Vercel
+
+Vercel builds the React frontend and routes same-origin `/api/*` requests to
+the Express handler in `api/index.js`. The local development commands above
+remain unchanged. Vercel installs both frontend and backend dependencies.
+
+1. Create a separate MongoDB Atlas database for your hosted demonstration,
+   preferably a free cluster with a dedicated, strongly authenticated database
+   user restricted to the Tutorly database. Do not expose the MongoDB server
+   running on your PC, and do not commit database credentials.
+2. Configure Atlas network access for the Vercel deployment. See the
+   [Atlas/Vercel integration guide](https://www.mongodb.com/docs/atlas/reference/partner-integrations/vercel/).
+3. In the Vercel project settings, add `MONGODB_URI` as a server-only environment
+   variable using the Atlas driver URI with the database name `tutorly`. Enable
+   Preview for the `tutor-dashboard` branch (Production as needed). Redeploy.
+   Do not use a `VITE_` prefix for database credentials.
+4. Visit `/api/health` on the deployed URL; it should return JSON indicating
+   the database is connected. An unauthenticated `/api/sessions` request must
+   return 401.
+5. A new Atlas database does not contain your existing local accounts or data.
+   To create its first admin, set the same Atlas URI temporarily as
+   `MONGODB_URI` in your local terminal and run `npm run setup:admin`. Close
+   that terminal afterward. Keep the local `backend/.env` unchanged. Use the
+   new admin credentials at `/#/admin/login` on your deployed site.
+
 ## Admin and Tutor portals
 
 - The landing screen is the Admin sign-in shown in the supplied design. Sign in with the administrator email and password from the setup command.
