@@ -119,8 +119,13 @@ export async function api(path, method = 'GET', body) {
     if (method === 'DELETE') return request(`students/${id}`, 'DELETE');
   }
 
-  // Sessions, payments and messages remain browser-local until their
-  // MongoDB models and API routes are added.
+  // Class schedules are stored in MongoDB. Payments and messages remain browser-local.
+  if (resource === 'sessions') {
+    if (method === 'GET') return request('sessions');
+    if (method === 'POST') return request('sessions', 'POST', body);
+    if (method === 'DELETE') return request(`sessions/${id}`, 'DELETE');
+  }
+
   const data = readLocal('tutorly:local-data', localDemo());
   if (!data[resource]) throw new Error(`Unknown data section: ${resource}`);
 
