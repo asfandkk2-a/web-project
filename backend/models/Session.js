@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const sessionSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   tutor: { type: String, required: true, trim: true },
+  tutorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tutor', default: null, index: true },
   day: {
     type: String,
     required: true,
