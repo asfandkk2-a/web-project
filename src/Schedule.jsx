@@ -38,9 +38,14 @@ export default function Schedule({ data, search, add, remove }) {
       return false;
     }
 
-    await add('sessions', session);
-    setError('');
-    return true;
+    try {
+      await add('sessions', session);
+      setError('');
+      return true;
+    } catch (requestError) {
+      setError(requestError.message || 'Could not schedule this class.');
+      return false;
+    }
   };
 
   const card = session => (
