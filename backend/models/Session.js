@@ -8,8 +8,8 @@ const sessionSchema = new mongoose.Schema({
     required: true,
     enum: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
   },
-  start: { type: String, required: true, match: /^([01]\\d|2[0-3]):[0-5]\\d$/ },
-  end: { type: String, required: true, match: /^([01]\\d|2[0-3]):[0-5]\\d$/ }
+  start: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+  end: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ }
 }, { timestamps: true });
 
 sessionSchema.pre('validate', function(next) {
