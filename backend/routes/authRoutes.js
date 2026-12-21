@@ -30,14 +30,42 @@ function limitAttempts(req, res, next) {
     entry = { count: 0, until: now + 15 * 60000 };
     attempts.set(req.ip, entry);
   }
-  if (++entry.count > 30) return res.status(429).json({ message: 'Too many sign-in attempts. Try again in 15 minutes.' });
+  if (++entry.count > 30) return res.status(429).json({ message: 'Too many authentication attempts. Try again in 15 minutes.' });
   next();
 }
-// Account creation is administrator-managed. Knowing a tutor's email is not
-// sufficient to claim that tutor's account or access their students.
-router.post('/signup', (req, res) => res.status(403).json({
-  message: 'Ask your administrator to create your Tutorly account.'
-}));
+// Self-registration creates a NEW tutor profile, never links to an existing
+// profile based on an unverified email, and cannot create an admin account.
+router.post('/signup', limitAttempts, async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = normalizedEmail(req.body?.email);
+  const password = req.body?.password;
+  if (!name || name.length > 120 || !validEmail(email) || !validPassword(password)) {
+    return res.status(400).json({ message: 'Enter your name, valid email and a password of 8–128 characters.' });
+  }
+  if (req.body?.role !== undefined && req.body.role !== 'tutor') {
+    return res.status(403).json({ message: 'Public registration is for tutors only.' });
+  }
+  try {
+    if (await Account.exists({ email }) || await Tutor.exists({ email })) {
+      return res.status(409).json({ message: 'This email is already registered. Sign in or contact your administrator.' });
+    }
+    const admin = await Account.findOne({ role: 'admin' });
+    const passwordHash = await hashPassword(password);
+    // Use only server-owned/default fields; never accept a tutor ID, role,
+    // academy, status, rate, or data assignments from the signup request.
+    const tutor = await Tutor.create({ name, email, status: 'active' });
+    const account = await Account.create({
+      name, email, role: 'tutor', tutorId: tutor._id,
+      academy: admin?.academy || 'Tutorly', passwordHash
+    });
+    await signIn(account, res, 201);
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'This email is already registered. Sign in or contact your administrator.' });
+    // If registration was interrupted after profile creation, an admin can
+    // finish creating its login; never delete an existing tutor's records.
+    res.status(503).json({ message: 'Could not complete sign-up. Try signing in or contact your administrator if the email is already registered.' });
+  }
+});
 router.post('/login', limitAttempts, async (req, res) => {
   try {
     const account = await Account.findOne({ email: normalizedEmail(req.body?.email) }).select('+passwordHash');

@@ -6,6 +6,7 @@ const cors = require('cors');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const Account = require('./models/Account');
+const Tutor = require('./models/Tutor');
 const tutorRoutes = require('./routes/tutorRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const sessionRoutes = require('./routes/sessionRoutes');
@@ -44,7 +45,7 @@ if (require.main === module) {
   (async () => {
     try {
       await connectDB();
-      await Account.init(); // enforce unique account and tutor IDs before accepting logins
+      await Promise.all([Account.init(), Tutor.init()]); // enforce unique emails and tutor IDs before registration
       const server = app.listen(port, host, () => console.log(`Tutorly API: http://${host}:${port}`));
       server.on('error', async error => {
         console.error('Tutorly could not listen:', error.message);

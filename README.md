@@ -64,8 +64,11 @@ local MongoDB instance.
 ## Shared login, administrator and tutor accounts
 
 - Sign in with the administrator email and password from the setup command.
-- In **Tutors**, add a tutor record with their name, work email, and subject.
-- On the tutor card, select **Create login**, set and confirm a password.
+- New tutors can select **Sign up** on the shared login page, enter their
+  name, email and password, and open their own read-only dashboard. No
+  invitation code is required. Each sign-up creates a new tutor record.
+- If a tutor's record already exists, sign-up cannot claim it by email.
+  In **Tutors**, select **Create login** for that record and set a password.
   Privately give the tutor their login email and password.
 - The tutor uses exactly the same sign-in page as the administrator. The
   server selects the dashboard based on the stored account role. No
@@ -76,8 +79,10 @@ local MongoDB instance.
 Tutor accounts can view their own profile, assigned students, weekly classes
 (with start/end times), and tutor payouts. Administrators manage all records.
 The API enforces these restrictions regardless of which interface is used.
-Tutors cannot register themselves by claiming someone else's email, edit
+Tutors cannot register themselves by claiming an existing tutor record, edit
 academy records, inspect other tutor records, or promote themselves to admin.
+New tutors start without assigned students, classes or payouts until an
+administrator adds them. Public sign-up never creates administrator accounts.
 
 ## Upgrading existing Tutorly data
 
