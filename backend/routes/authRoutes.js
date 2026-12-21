@@ -66,10 +66,13 @@ router.post('/signup', limitAttempts, async (req, res) => {
     res.status(503).json({ message: 'Could not complete sign-up. Try signing in or contact your administrator if the email is already registered.' });
   }
 });
-router.post('/login', limitAttempts, async (req, res) => {
+const loginFor = role => async (req, res) => {
   try {
     const account = await Account.findOne({ email: normalizedEmail(req.body?.email) }).select('+passwordHash');
     if (!account || !(await verifyPassword(req.body?.password, account.passwordHash))) return res.status(401).json({ message: 'Email or password is incorrect.' });
+    if (role && account.role !== role) {
+      return res.status(403).json({ message: 'This account belongs to the other portal. Choose the correct sign-in page.' });
+    }
     if (account.role === 'tutor' && !await Tutor.exists({ _id: account.tutorId, status: 'active' })) {
       return res.status(403).json({ message: 'Your tutor account is not active. Contact your administrator.' });
     }
@@ -77,7 +80,11 @@ router.post('/login', limitAttempts, async (req, res) => {
   } catch {
     res.status(503).json({ message: 'Could not sign in. Please try again.' });
   }
-});
+};
+router.post('/admin/login', limitAttempts, loginFor('admin'));
+router.post('/tutor/login', limitAttempts, loginFor('tutor'));
+// Preserve the original role-neutral endpoint for older clients.
+router.post('/login', limitAttempts, loginFor(null));
 router.get('/me', requireAuth, (req, res) => res.json(publicUser(req.user)));
 router.post('/logout', requireAuth, async (req, res) => {
   try { await AuthSession.deleteOne({ _id: req.authSession._id }); res.json({ message: 'Signed out' }); }

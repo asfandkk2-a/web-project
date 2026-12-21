@@ -131,7 +131,7 @@ test('only an authenticated administrator can create a login for an existing tut
   assert.equal(created.body.passwordHash,undefined);
   assert.equal((await call(path,{auth:adminToken,method:'POST',body})).status,409);
 });
-test('admin and tutor use the same email/password login without an invitation code',async()=>{
+test('legacy login remains compatible with administrator and tutor accounts',async()=>{
   users.admin.passwordHash=await hashPassword('admin-test-password');
   const admin=await call('/auth/login',{method:'POST',body:{email:users.admin.email,password:'admin-test-password'}});
   assert.equal(admin.status,200);
@@ -177,6 +177,24 @@ test('tutors can self-register without an invitation code and only access their 
   const login=await call('/auth/login',{method:'POST',body:{email:body.email,password:body.password}});
   assert.equal(login.status,200);
   assert.equal(login.body.user.tutorId,result.body.user.tutorId);
+});
+test('separate portal sign-ins authenticate only the stored matching role',async()=>{
+  users.alice.passwordHash=await hashPassword('alice-test-password');
+  const tutorBody={email:alice.email,password:'alice-test-password',role:'admin'};
+  const adminBody={email:users.admin.email,password:'admin-test-password',role:'tutor'};
+  for(const [role,body] of [['admin',tutorBody],['tutor',adminBody]]){
+    const wrong=await call('/auth/'+role+'/login',{method:'POST',body});
+    assert.equal(wrong.status,403);
+    assert.equal(wrong.body.token,undefined);
+  }
+  const admin=await call('/auth/admin/login',{method:'POST',body:adminBody});
+  assert.equal(admin.status,200);
+  assert.equal(admin.body.user.role,'admin');
+  const tutor=await call('/auth/tutor/login',{method:'POST',body:tutorBody});
+  assert.equal(tutor.status,200);
+  assert.equal(tutor.body.user.role,'tutor');
+  assert.equal((await call('/students',{auth:tutor.body.token})).body.length,1);
+  assert.equal((await call('/auth/accounts',{auth:tutor.body.token})).status,403);
 });
 test('passwords are hashed with random salt and verified',async()=>{
   const a=await hashPassword('password-for-test'), b=await hashPassword('password-for-test');

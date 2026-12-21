@@ -1,12 +1,32 @@
 import { useState, useEffect, useCallback } from 'react';
-import Auth from './Auth.jsx';
+import Auth, { PortalPicker } from './Auth.jsx';
 import Schedule from './Schedule.jsx';
 import { Overview, Tutors, Students, Records } from './pages.jsx';
 import { Payments, Admin } from './Money.jsx';
 import { TutorOverview, TutorStudents, TutorPayments, TutorProfile, Icon } from './TutorDashboard.jsx';
 import { api, store, clearAuth, initials } from './api';
 
+const readRoute = () => window.location.hash.slice(1) || '/';
+const guestRoutes = new Set(['/', '/admin/login', '/tutor/login', '/tutor/signup']);
+function allowedRoute(path, user) {
+  if (user) return user.role === 'admin' ? '/admin/dashboard' : '/tutor/dashboard';
+  if (path === '/admin/dashboard') return '/admin/login';
+  if (path === '/tutor/dashboard') return '/tutor/login';
+  return guestRoutes.has(path) ? path : '/';
+}
+
 export default function App() {
+  const [path, setPath] = useState(readRoute);
+  useEffect(() => {
+    const changed = () => setPath(readRoute());
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  const replaceRoute = useCallback(next => {
+    if (readRoute() !== next) window.history.replaceState(null, '', '#' + next);
+    setPath(next);
+  }, []);
+
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(() => Boolean(store().getItem('token')));
   const [authError, setAuthError] = useState('');
@@ -16,13 +36,22 @@ export default function App() {
       clearAuth(); setAuthError(err.message);
     }).finally(() => setChecking(false));
   }, []);
+  const route = allowedRoute(path, user);
+  useEffect(() => {
+    if (!checking && route !== path) replaceRoute(route);
+  }, [route, path, checking, replaceRoute]);
   const signOut = useCallback(async () => {
     try { await api('auth/logout', 'POST'); }
     catch (err) { if (![401, 403].includes(err.status)) setAuthError('Signed out on this device; the remote session could not be revoked.'); }
-    finally { clearAuth(); setUser(null); }
-  }, []);
+    finally { clearAuth(); replaceRoute('/'); setUser(null); }
+  }, [replaceRoute]);
   if (checking) return <div className="loading-screen">Opening Tutorly…</div>;
-  if (!user) return <Auth initialError={authError} onLogin={nextUser => { setAuthError(''); setUser(nextUser); }} />;
+  if (!user) {
+    if (route === '/') return <PortalPicker initialError={authError} />;
+    return <Auth key={route} role={route.startsWith('/admin/') ? 'admin' : 'tutor'}
+      signup={route === '/tutor/signup'} initialError={authError}
+      onLogin={nextUser => { setAuthError(''); setUser(nextUser); }} />;
+  }
   return <Shell key={user.id} user={user} onSignOut={signOut} />;
 }
 
@@ -81,10 +110,10 @@ function Shell({ user, onSignOut }) {
     ? { Overview: TutorOverview, 'My students': TutorStudents, Schedule, Payments: TutorPayments, 'My profile': TutorProfile }
     : { Overview, Tutors, Students, Schedule, Payments, Admin })[page];
 
-  return <div className="app">
+  return <div className={`app app-${isTutor ? 'tutor' : 'admin'}`}>
     <nav className={menu ? 'expanded' : ''}>
       <div className="logo"><i className="brand-mark"><span/><span/><span/></i>Tutorly</div>
-      <div className="workspace"><i>{initials(user.academy)}</i><div><small>WORKSPACE</small><b>{user.academy}</b></div></div>
+      <div className="workspace"><i>{initials(user.academy)}</i><div><small>{isTutor ? 'TUTOR PORTAL' : 'ADMIN PORTAL'}</small><b>{user.academy}</b></div></div>
       <small className="nav-heading">{isTutor ? 'TEACHING' : 'MANAGEMENT'}</small>
       {(isTutor ? tutorPages : adminPages).map(item =>
         <button key={item} className={item === page ? 'on' : ''} aria-current={item === page ? 'page' : undefined} onClick={() => go(item)}><Icon name={item}/>{item}</button>)}

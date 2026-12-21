@@ -1,7 +1,7 @@
 # Tutorly
 
-Tutorly is a single-academy management application with a shared sign-in and
-two role-based dashboards. It uses React/Vite, Express and MongoDB.
+Tutorly is a single-academy management application with separate Admin and Tutor
+portals and two role-based dashboards. It uses React/Vite, Express and MongoDB.
 
 ## Run the project on your computer
 
@@ -61,18 +61,19 @@ local MongoDB instance.
    deployed frontend, set VITE_API_URL to the deployed API URL ending in /api
    when building, and set CLIENT_URL and HOST on the backend appropriately.
 
-## Shared login, administrator and tutor accounts
+## Admin and Tutor portals
 
-- Sign in with the administrator email and password from the setup command.
-- New tutors can select **Sign up** on the shared login page, enter their
+- Choose **Continue as Admin** on the landing page, then sign in with the administrator email and password from the setup command.
+- New tutors can select **Create a tutor account** on the landing page or **Sign up** in the Tutor portal, enter their
   name, email and password, and open their own read-only dashboard. No
   invitation code is required. Each sign-up creates a new tutor record.
 - If a tutor's record already exists, sign-up cannot claim it by email.
   In **Tutors**, select **Create login** for that record and set a password.
   Privately give the tutor their login email and password.
-- The tutor uses exactly the same sign-in page as the administrator. The
-  server selects the dashboard based on the stored account role. No
-  invitation code, administrator setup code, or role selector is required.
+- Admin and Tutor have separate sign-in screens at `/#/admin/login` and
+  `/#/tutor/login`. The server checks that credentials match the selected
+  portal and selects the dashboard using the stored account role. No
+  invitation code is required. Public sign-up is for tutors only.
 - Assign students to tutors under **Students**, create classes under
   **Schedule**, and add tutor payouts under **Payments → Tutor payouts**.
 

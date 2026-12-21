@@ -41,7 +41,7 @@ async function main() {
     }
     if (await Account.exists({ email })) throw new Error('An account with that email already exists.');
     await Account.create({ name, academy, email, role: 'admin', passwordHash: await hashPassword(password) });
-    console.log('Administrator created. Use this email and password on the shared Tutorly sign-in page.');
+    console.log('Administrator created. Use this email and password in the Tutorly Admin portal.');
   } finally { rl.close(); }
 }
 main().catch(error => {
