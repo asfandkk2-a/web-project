@@ -3,83 +3,83 @@ import { Title, match } from './ui.jsx';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-const sessionDay = session => {
+const getDay = session => {
   if (session.day) return session.day;
   if (session.date) {
-    // Keep older date-based sessions visible after switching to weekday scheduling.
     return new Date(`${session.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
   }
   return '';
 };
 
-const overlaps = (startA, endA, startB, endB) => startA < endB && endA > startB;
+const hasOverlap = (start, end, otherStart, otherEnd) =>
+  start < otherEnd && end > otherStart;
 
-export default function Schedule({ data, search, add, remove }) {
+export default function Schedule({ data, search = '', add, remove }) {
   const [error, setError] = useState('');
-  const all = data.sessions
-    .filter(session => match(session, search))
+  const classes = (data.sessions || [])
+    .filter(item => match(item, search))
     .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
 
-  const saveSession = async session => {
+  const saveClass = async form => {
     setError('');
-    if (session.start >= session.end) {
-      setError('End time must be later than start time.');
+
+    if (form.start >= form.end) {
+      setError('Please choose an end time later than the start time.');
       return false;
     }
 
-    const conflict = data.sessions.find(existing =>
-      (existing.tutor || '').trim().toLowerCase() === session.tutor.trim().toLowerCase() &&
-      sessionDay(existing) === session.day &&
-      overlaps(session.start, session.end, existing.start, existing.end)
+    const conflict = classes.find(item =>
+      (item.tutor || '').trim().toLowerCase() === form.tutor.trim().toLowerCase() &&
+      getDay(item) === form.day &&
+      hasOverlap(form.start, form.end, item.start, item.end)
     );
 
     if (conflict) {
-      setError(`${session.tutor} already has a class on ${session.day} from ${conflict.start} to ${conflict.end}. Choose another time.`);
+      setError(`${form.tutor} already has a class on ${form.day} (${conflict.start}–${conflict.end}). Choose another time.`);
       return false;
     }
 
     try {
-      await add('sessions', session);
+      await add('sessions', form);
       setError('');
       return true;
-    } catch (requestError) {
-      setError(requestError.message || 'Could not schedule this class.');
+    } catch (err) {
+      setError(err.message || 'Could not save this class.');
       return false;
     }
   };
 
-  const card = session => (
-    <div className="event" key={session._id}>
-      <b>{session.title}</b>
-      <small>{session.start}–{session.end}</small>
-      <small>{session.tutor}</small>
-      <button className="link" onClick={() => remove('sessions', session._id)}>Delete</button>
-    </div>
-  );
-
   return <>
     <Title
-      text="Schedule"
-      sub="Plan classes by weekday and prevent overlapping classes for the same teacher."
-      button="Schedule class"
+      text="Weekly Class Schedule"
+      sub="Add classes and see the weekly timetable. A teacher cannot have overlapping classes on the same day."
+      button="Add class"
       fields={[
-        ['title', 'Class title'],
+        ['title', 'Class name'],
         ['tutor', 'Teacher name'],
-        ['day', 'Day of week', 'select', DAYS],
+        ['day', 'Day', 'select', DAYS],
         ['start', 'Start time', 'time'],
         ['end', 'End time', 'time']
       ]}
-      onSave={saveSession}
+      onSave={saveClass}
       error={error}
     />
+
     <div className="card scroll">
       <div className="week" style={{ gridTemplateColumns: 'repeat(7, minmax(120px, 1fr))' }}>
-        {DAYS.map(day => (
-          <div key={day}>
+        {DAYS.map(day => {
+          const dayClasses = classes.filter(item => getDay(item) === day);
+          return <div key={day}>
             <h3>{day}</h3>
-            {all.filter(session => sessionDay(session) === day).map(card)}
-          </div>
-        ))}
+            {dayClasses.length === 0 && <small>No classes</small>}
+            {dayClasses.map(item => <div className="event" key={item._id}>
+              <b>{item.title}</b>
+              <small>{item.start}–{item.end}</small>
+              <small>Teacher: {item.tutor}</small>
+              <button className="link" onClick={() => remove('sessions', item._id)}>Delete</button>
+            </div>)}
+          </div>;
+        })}
       </div>
     </div>
   </>;
