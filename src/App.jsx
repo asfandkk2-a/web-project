@@ -7,10 +7,16 @@ import { api, store, initials } from './api';
 
 export default function App() {
   const [user, setUser] = useState(() => JSON.parse(store().getItem('user') || 'null'));
-  return <Shell user={user} onLogin={setUser} />;
+  const [showLogin, setShowLogin] = useState(false);
+
+  if (!user && showLogin) {
+    return <Auth onLogin={nextUser => { setUser(nextUser); setShowLogin(false); }} />;
+  }
+
+  return <Shell user={user} onSignIn={() => setShowLogin(true)} onSignOut={() => setUser(null)} />;
 }
 
-function Shell({ user, onLogin }) {
+function Shell({ user, onSignIn, onSignOut }) {
   const [page, setPage] = useState(user ? 'Overview' : 'Schedule');
   const [data, setData] = useState({ tutors: [], students: [], sessions: [], payments: [], messages: [] });
   const [search, setSearch] = useState('');
@@ -56,8 +62,11 @@ function Shell({ user, onLogin }) {
         <div className="workspace"><i>{initials(user.academy)}</i><div><small>WORKSPACE</small><b>{user.academy}</b></div></div>
         {['Overview', 'Tutors', 'Students', 'Schedule', 'Payments', 'Messages', 'Admin'].map(item =>
           <button key={item} className={item === page ? 'on' : ''} onClick={() => { setPage(item); setSearch(''); }}>{item}</button>)}
-        <button onClick={() => { localStorage.removeItem('user'); sessionStorage.removeItem('user'); onLogin(null); setPage('Schedule'); }}>Sign out</button>
-      </> : <button className="on">Schedule</button>}
+        <button onClick={() => { localStorage.removeItem('user'); sessionStorage.removeItem('user'); onSignOut(); setPage('Schedule'); }}>Sign out</button>
+      </> : <>
+        <button className="on">Schedule</button>
+        <button onClick={onSignIn}>Sign in</button>
+      </>}
     </nav>
     <main>
       <header>
