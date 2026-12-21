@@ -23,12 +23,11 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ message: 'End time must be later than start time.' });
     }
 
-    const existing = await Session.find({
-      tutor: { $regex: new RegExp('^' + tutor.trim().replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '$', 'i') },
-      day
-    });
-
-    const conflict = existing.find(item => overlaps(start, end, item.start, item.end));
+    const existing = await Session.find({ day });
+    const conflict = existing.find(item =>
+      item.tutor.trim().toLowerCase() === tutor.trim().toLowerCase() &&
+      overlaps(start, end, item.start, item.end)
+    );
     if (conflict) {
       return res.status(409).json({
         message: `${tutor} already has a class on ${day} from ${conflict.start} to ${conflict.end}. Choose another time.`
