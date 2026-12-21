@@ -10,7 +10,7 @@ export function Overview({ data, user, go, search }) {
   const revenue = data.payments.filter(p => p.status === 'Paid').reduce((a, p) => a + p.amount, 0);
   return <>
     <Title text={`Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}.`} sub={`Here’s what’s happening at ${user.academy} today.`} />
-    <Stats items={[['Active tutors', data.tutors.length], ['Total students', data.students.length], ['Total sessions', data.sessions.length], ['Revenue received', '$' + revenue.toLocaleString()]]} />
+    <Stats items={[[ 'Active tutors', data.tutors.length ], [ 'Total students', data.students.length ], [ 'Total sessions', data.sessions.length ], [ 'Revenue received', '$' + revenue.toLocaleString() ]]} />
     <div className="card"><div className="title"><h3>Today’s schedule</h3><button className="link" onClick={() => go('Schedule')}>View full schedule</button></div>
       {list.length ? list.map(s => <p className="line" key={s._id}><b>{s.start}</b> {s.title}<small>{s.tutor}, {s.student}</small></p>) : <p>No sessions today. Add one from Schedule.</p>}
     </div>
@@ -20,10 +20,11 @@ export function Overview({ data, user, go, search }) {
 export function Tutors({ data, search, add, remove }) {
   return <>
     <Title text="Tutors" sub="Manage your teaching team and monitor their performance." button="Add tutor"
-      fields={[['name', 'Name'], ['subject', 'Subject']]} onSave={b => add('tutors', b)} />
+      fields={[['name', 'Name'], ['email', 'Email', 'email'], ['subject', 'Subject'], ['phone', 'Phone'], ['hourlyRate', 'Hourly rate', 'number']]}
+      onSave={b => add('tutors', { ...b, hourlyRate: Number(b.hourlyRate || 0) })} />
     <div className="grid">{data.tutors.filter(t => match(t, search)).map(t => <div className="card" key={t._id}>
       <i className="avatar">{initials(t.name)}</i><h3>{t.name}</h3><p>{t.subject}</p>
-      <div className="row"><small>Students<b>{t.students}</b></small><small>Rating<b>★ {t.rating || 'New'}</b></small><small>Sessions<b>{t.sessions}</b></small></div>
+      <div className="row"><small>Hourly rate<b>{t.hourlyRate ? `Rs. ${t.hourlyRate}` : 'Not set'}</b></small><small>Status<b>{t.status || 'active'}</b></small></div>
       <button className="link" onClick={() => remove('tutors', t._id)}>Delete</button>
     </div>)}</div>
   </>;
@@ -31,14 +32,15 @@ export function Tutors({ data, search, add, remove }) {
 
 export function Students({ data, search, add, remove }) {
   const list = data.students;
-  const avg = list.length ? Math.round(list.reduce((a, s) => a + s.progress, 0) / list.length) : 0;
+  const avg = list.length ? Math.round(list.reduce((a, s) => a + Number(s.progress || 0), 0) / list.length) : 0;
   return <>
     <Title text="Students" sub="Track student enrollments, learning goals, and progress." button="Add student"
-      fields={[['name', 'Name'], ['email', 'Email', 'email'], ['course', 'Course'], ['tutor', 'Assigned tutor'], ['progress', 'Progress %', 'number']]} onSave={b => add('students', b)} />
-    <Stats items={[['Total students', list.length], ['Avg. progress', avg + '%'], ['Active courses', new Set(list.map(s => s.course)).size]]} />
-    <div className="card scroll"><table><thead><tr><th>Student</th><th>Course</th><th>Assigned tutor</th><th>Progress</th><th /></tr></thead>
-      <tbody>{list.filter(s => match(s, search)).map(s => <tr key={s._id}><td>{s.name}<small>{s.email}</small></td><td>{s.course}</td><td>{s.tutor}</td>
-        <td><progress max="100" value={s.progress} /> {s.progress}%</td><td><button className="link" onClick={() => remove('students', s._id)}>Delete</button></td></tr>)}</tbody></table></div>
+      fields={[['name', 'Name'], ['email', 'Email', 'email'], ['course', 'Subject / course'], ['tutor', 'Assigned tutor (existing tutor name)'], ['phone', 'Phone']]}
+      onSave={b => add('students', b)} />
+    <Stats items={[['Total students', list.length], ['Avg. progress', avg + '%'], ['Active subjects', new Set(list.map(s => s.course)).size]]} />
+    <div className="card scroll"><table><thead><tr><th>Student</th><th>Course</th><th>Assigned tutor</th><th>Status</th><th /></tr></thead>
+      <tbody>{list.filter(s => match(s, search)).map(s => <tr key={s._id}><td>{s.name}<small>{s.email}</small></td><td>{s.course}</td><td>{s.tutor || 'Not assigned'}</td>
+        <td>{s.status || 'active'}</td><td><button className="link" onClick={() => remove('students', s._id)}>Delete</button></td></tr>)}</tbody></table></div>
   </>;
 }
 
