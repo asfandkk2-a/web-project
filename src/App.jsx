@@ -18,7 +18,7 @@ function Shell({ user }) {
   const load = () => Promise.all(Object.keys(data).map(async k => [k, await api(k)]))
     .then(r => setData(Object.fromEntries(r))).catch(e => setError(e.message));
   useEffect(() => { load(); }, []);
-  const run = p => p.then(load).then(() => setError('')).catch(e => setError(e.message));
+  const run = p => p.then(load).then(() => setError('')).catch(e => { setError(e.message); throw e; });
   const props = { data, user, search, go: setPage,
     add: (k, body) => run(api(k, 'POST', body)),
     update: (k, id, body) => run(api(`${k}/${id}`, 'PUT', body)),
