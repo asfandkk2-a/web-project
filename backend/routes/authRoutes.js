@@ -2,7 +2,6 @@ const express = require('express');
 const Account = require('../models/Account');
 const AuthSession = require('../models/AuthSession');
 const Tutor = require('../models/Tutor');
-const TutorInvite = require('../models/TutorInvite');
 const { requireAuth, adminOnly } = require('../middleware/auth');
 const { digest, randomToken, hashPassword, verifyPassword } = require('../services/security');
 
@@ -16,8 +15,7 @@ async function signIn(account, res, status = 200) {
   await AuthSession.create({ tokenHash: digest(token), account: account._id, expiresAt: new Date(Date.now() + 7 * 86400000) });
   res.status(status).json({ token, user: publicUser(account) });
 }
-const normalizedEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
-const validEmail = email => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const { normalizedEmail, validEmail, validPassword } = require('../services/accountValidation');
 
 // Bound repeated password attempts per IP. Use a shared limiter in a multi-instance deployment.
 const attempts = new Map();
@@ -35,43 +33,15 @@ function limitAttempts(req, res, next) {
   if (++entry.count > 30) return res.status(429).json({ message: 'Too many sign-in attempts. Try again in 15 minutes.' });
   next();
 }
-router.post('/signup', limitAttempts, async (req, res) => {
-  try {
-    const { role, password, name, academy, code } = req.body;
-    const email = normalizedEmail(req.body.email);
-    if (!validEmail(email) || typeof password !== 'string' || password.length < 8 || password.length > 128) {
-      return res.status(400).json({ message: 'Enter a valid email and a password of 8–128 characters.' });
-    }
-    if (await Account.exists({ email })) return res.status(409).json({ message: 'An account already exists. Sign in instead.' });
-    let account;
-    if (role === 'admin') {
-      // The existing application is one academy. Public signup must not grant access to its records.
-      if (!process.env.ADMIN_SETUP_CODE || typeof code !== 'string' || digest(code) !== digest(process.env.ADMIN_SETUP_CODE)) {
-        return res.status(403).json({ message: 'A valid administrator setup code is required.' });
-      }
-      if (typeof name !== 'string' || !name.trim() || typeof academy !== 'string' || !academy.trim()) {
-        return res.status(400).json({ message: 'Name and academy are required.' });
-      }
-      account = await Account.create({ role, email, name: name.trim(), academy: academy.trim(), passwordHash: await hashPassword(password) });
-    } else if (role === 'tutor') {
-      if (typeof code !== 'string') return res.status(400).json({ message: 'Enter the invitation code from your administrator.' });
-      const invite = await TutorInvite.findOne({ codeHash: digest(code.trim()), expiresAt: { $gt: new Date() } });
-      const tutor = invite && await Tutor.findOne({ _id: invite.tutor, email, status: 'active' });
-      if (!tutor) return res.status(403).json({ message: 'Invitation is invalid, expired, or does not match your tutor email.' });
-      account = await Account.create({ role, email, name: tutor.name, academy: invite.academy, tutorId: tutor._id, passwordHash: await hashPassword(password) });
-      await TutorInvite.deleteOne({ _id: invite._id });
-    } else {
-      return res.status(400).json({ message: 'Select an account role.' });
-    }
-    await signIn(account, res, 201);
-  } catch (error) {
-    res.status(error.code === 11000 ? 409 : 500).json({ message: error.code === 11000 ? 'This account is already registered.' : 'Could not create account.' });
-  }
-});
+// Account creation is administrator-managed. Knowing a tutor's email is not
+// sufficient to claim that tutor's account or access their students.
+router.post('/signup', (req, res) => res.status(403).json({
+  message: 'Ask your administrator to create your Tutorly account.'
+}));
 router.post('/login', limitAttempts, async (req, res) => {
   try {
-    const account = await Account.findOne({ email: normalizedEmail(req.body.email) }).select('+passwordHash');
-    if (!account || !(await verifyPassword(req.body.password, account.passwordHash))) return res.status(401).json({ message: 'Email or password is incorrect.' });
+    const account = await Account.findOne({ email: normalizedEmail(req.body?.email) }).select('+passwordHash');
+    if (!account || !(await verifyPassword(req.body?.password, account.passwordHash))) return res.status(401).json({ message: 'Email or password is incorrect.' });
     if (account.role === 'tutor' && !await Tutor.exists({ _id: account.tutorId, status: 'active' })) {
       return res.status(403).json({ message: 'Your tutor account is not active. Contact your administrator.' });
     }
@@ -89,16 +59,28 @@ router.get('/accounts', requireAuth, adminOnly, async (req, res) => {
   try { res.json((await Account.find().sort({ name: 1 })).map(publicUser)); }
   catch { res.status(503).json({ message: 'Could not fetch accounts.' }); }
 });
-router.post('/invites/:tutorId', requireAuth, adminOnly, async (req, res) => {
+router.post('/accounts/tutor/:tutorId', requireAuth, adminOnly, async (req, res) => {
   try {
-    const tutor = await Tutor.findOne({ _id: req.params.tutorId, status: 'active' });
+    const { tutorId } = req.params;
+    const password = req.body?.password;
+    if (!validPassword(password)) return res.status(400).json({ message: 'Use a password of 8–128 characters.' });
+    if (!/^[a-fA-F0-9]{24}$/.test(tutorId)) return res.status(400).json({ message: 'Invalid tutor ID.' });
+    const tutor = await Tutor.findOne({ _id: tutorId, status: 'active' });
     if (!tutor) return res.status(404).json({ message: 'Active tutor not found.' });
-    if (await Account.exists({ tutorId: tutor._id })) return res.status(409).json({ message: 'This tutor already has an account.' });
-    const code = randomToken();
-    await TutorInvite.findOneAndUpdate({ tutor: tutor._id }, {
-      codeHash: digest(code), academy: req.user.academy, expiresAt: new Date(Date.now() + 7 * 86400000)
-    }, { upsert: true, runValidators: true });
-    res.status(201).json({ code, email: tutor.email });
-  } catch { res.status(400).json({ message: 'Could not generate invitation.' }); }
+    const email = normalizedEmail(tutor.email);
+    if (!validEmail(email)) return res.status(400).json({ message: 'This tutor needs a valid email address.' });
+    if (await Account.exists({ tutorId: tutor._id }) || await Account.exists({ email })) {
+      return res.status(409).json({ message: 'This tutor or email already has a login account.' });
+    }
+    const account = await Account.create({
+      role: 'tutor', email, name: tutor.name, academy: req.user.academy,
+      tutorId: tutor._id, passwordHash: await hashPassword(password)
+    });
+    res.status(201).json(publicUser(account));
+  } catch (error) {
+    res.status(error.code === 11000 ? 409 : 503).json({
+      message: error.code === 11000 ? 'This tutor or email already has a login account.' : 'Could not create tutor login.'
+    });
+  }
 });
 module.exports = router;

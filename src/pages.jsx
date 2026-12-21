@@ -18,26 +18,44 @@ export function Overview({ data, user, go, search }) {
   </>;
 }
 
-export function Tutors({ data, search, add, remove, invite }) {
-  const [invitation, setInvitation] = useState(null);
-  const [inviteError, setInviteError] = useState('');
+export function Tutors({ data, search, add, remove, createTutorLogin }) {
+  const [selected, setSelected] = useState(null);
+  const [loginError, setLoginError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  async function getInvite(tutor) {
-    setBusy(true); setInvitation(null); setInviteError('');
-    try { setInvitation(await invite(tutor._id)); }
-    catch (error) { setInviteError(error.message); }
+  async function saveLogin(event) {
+    event.preventDefault();
+    const { password, confirmation } = Object.fromEntries(new FormData(event.target));
+    if (password !== confirmation) { setLoginError('Passwords do not match.'); return; }
+    setBusy(true); setLoginError('');
+    try {
+      await createTutorLogin(selected._id, password);
+      setNotice(`Login created for ${selected.email}. They can sign in with the password you set.`);
+      setSelected(null);
+    } catch (error) { setLoginError(error.message); }
     finally { setBusy(false); }
+  }
+  function selectTutor(tutor) {
+    setSelected(tutor); setNotice(''); setLoginError('');
   }
   return <>
     <Title text="Tutors" sub="Manage your teaching team and monitor their performance." button="Add tutor"
       fields={[['name', 'Name'], ['email', 'Email', 'email'], ['subject', 'Subject'], ['phone', 'Phone'], ['hourlyRate', 'Hourly rate', 'number']]}
       onSave={b => add('tutors', { ...b, hourlyRate: Number(b.hourlyRate || 0) })} />
-    {invitation && <div className="card invite-box"><h3>Tutor invitation</h3><p>Share this one-time code privately with {invitation.email}. It expires in 7 days.</p><input aria-label="Invitation code" value={invitation.code} readOnly onFocus={e=>e.target.select()}/><button className="link" onClick={()=>setInvitation(null)}>Dismiss</button></div>}
-    {inviteError && <p className="error" role="alert">{inviteError}</p>}
+    {notice && <div className="notice" role="status">{notice}</div>}
+    {selected && <form key={selected._id} className="card add" onSubmit={saveLogin}>
+      <div><h3>Create tutor login</h3><p>{selected.name} · {selected.email}</p></div>
+      <label>Password<input name="password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" /></label>
+      <label>Confirm password<input name="confirmation" type="password" required minLength={8} maxLength={128} autoComplete="new-password" /></label>
+      <small>Share the login details privately with this tutor.</small>
+      {loginError && <p className="error" role="alert">{loginError}</p>}
+      <div className="toolbar"><button className="primary" disabled={busy}>{busy ? 'Creating…' : 'Create login'}</button>
+        <button className="link" type="button" disabled={busy} onClick={() => setSelected(null)}>Cancel</button></div>
+    </form>}
     <div className="grid">{data.tutors.filter(t => match(t, search)).map(t => <div className="card" key={t._id}>
       <i className="avatar">{initials(t.name)}</i><h3>{t.name}</h3><p>{t.subject}</p>
       <div className="row"><small>Hourly rate<b>{t.hourlyRate ? `Rs. ${t.hourlyRate}` : 'Not set'}</b></small><small>Status<b>{t.status || 'active'}</b></small></div>
-      <div className="toolbar"><button className="link" disabled={busy || data.accounts.some(a => a.tutorId === t._id)} onClick={()=>getInvite(t)}>{data.accounts.some(a => a.tutorId === t._id) ? 'Account registered' : 'Invite tutor'}</button><button className="link" onClick={() => remove('tutors', t._id)}>Delete</button></div>
+      <div className="toolbar"><button className="link" disabled={busy || t.status === 'inactive' || data.accounts.some(a => a.tutorId === t._id)} onClick={() => selectTutor(t)}>{data.accounts.some(a => a.tutorId === t._id) ? 'Login created' : 'Create login'}</button><button className="link" onClick={() => remove('tutors', t._id)}>Delete</button></div>
     </div>)}</div>
   </>;
 }

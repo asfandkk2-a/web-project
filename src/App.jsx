@@ -16,11 +16,11 @@ export default function App() {
       clearAuth(); setAuthError(err.message);
     }).finally(() => setChecking(false));
   }, []);
-  async function signOut() {
+  const signOut = useCallback(async () => {
     try { await api('auth/logout', 'POST'); }
     catch (err) { if (![401, 403].includes(err.status)) setAuthError('Signed out on this device; the remote session could not be revoked.'); }
     finally { clearAuth(); setUser(null); }
-  }
+  }, []);
   if (checking) return <div className="loading-screen">Opening Tutorly…</div>;
   if (!user) return <Auth initialError={authError} onLogin={nextUser => { setAuthError(''); setUser(nextUser); }} />;
   return <Shell key={user.id} user={user} onSignOut={signOut} />;
@@ -56,7 +56,7 @@ function Shell({ user, onSignOut }) {
   }, [isTutor, onSignOut]);
 
   // Load once per signed-in account. Never load administrator datasets for a tutor.
-  useEffect(() => { load(); }, [isTutor]); // account changes remount this shell
+  useEffect(() => { load(); }, [load]); // account changes remount this shell
 
   const mutate = async (path, method, body) => {
     if (isTutor) throw new Error('Your tutor dashboard is read-only.');
@@ -74,7 +74,7 @@ function Shell({ user, onSignOut }) {
         if (!confirm(key === 'sessions' ? 'Delete this class?' : 'Delete this record?')) return;
         try { await mutate(`${key}/${id}`, 'DELETE'); } catch { /* error shown above the page */ }
       },
-      invite: id => api(`auth/invites/${id}`, 'POST')
+      createTutorLogin: (id, password) => mutate(`auth/accounts/tutor/${id}`, 'POST', { password })
     })
   };
   const Page = (isTutor

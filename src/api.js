@@ -1,4 +1,4 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+const API_BASE_URL = (import.meta.env.DEV ? '/api' : (import.meta.env.VITE_API_URL || '/api')).replace(/\/$/, '');
 
 export const store = () => (localStorage.getItem('token') ? localStorage : sessionStorage);
 export const clearAuth = () => {
@@ -22,14 +22,15 @@ async function request(path, method = 'GET', body) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
   } catch {
-    throw new Error('Cannot reach the Tutorly backend. Check VITE_API_URL and the backend connection.');
+    throw new Error('Cannot reach the Tutorly backend. Run npm run dev from the project root and check the MongoDB connection.');
   }
-  const payload = await response.json().catch(() => ({}));
+  const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = new Error(payload.message || `API request failed (${response.status})`);
+    const error = new Error(payload?.message || (response.status >= 500 ? 'The backend is unavailable. Check the Tutorly server and MongoDB.' : `API request failed (${response.status})`));
     error.status = response.status;
     throw error;
   }
+  if (payload === null) throw new Error('The Tutorly backend did not return JSON. Check the server configuration.');
   return payload;
 }
 

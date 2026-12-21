@@ -7,11 +7,11 @@ const Tutor = require('../models/Tutor');
 const Student = require('../models/Student');
 const Session = require('../models/Session');
 const Payment = require('../models/Payment');
-const TutorInvite = require('../models/TutorInvite');
 const { digest, randomToken, hashPassword, verifyPassword } = require('../services/security');
 
 const alice = { _id:'aaaaaaaaaaaaaaaaaaaaaaaa', name:'Ayesha Khan', email:'ayesha@example.com', status:'active' };
 const bob = { _id:'bbbbbbbbbbbbbbbbbbbbbbbb', name:'Hamza Ahmed', email:'hamza@example.com', status:'active' };
+const carol = { _id:'cccccccccccccccccccccccc', name:'Sara Khan', email:'sara@example.com', status:'active' };
 const tutors = [alice,bob];
 const students = [
   {_id:'1', name:'Maryam', tutor:alice._id },
@@ -42,8 +42,15 @@ let server, root;
 before(async () => {
   AuthSession.findOne = async filter => tokenUsers[filter.tokenHash] ? { account:tokenUsers[filter.tokenHash] } : null;
   Account.findById = async id => users[id];
-  Account.exists = async () => false;
-  TutorInvite.findOne = async () => null;
+  Account.exists = async filter => matching(Object.values(users),filter)[0] || null;
+  Account.findOne = filter => query(matching(Object.values(users),filter)[0] || null);
+  Account.create = async fields => {
+    const user = { ...fields, _id: 'carol' };
+    users[user._id] = user;
+    return user;
+  };
+  AuthSession.create = async session => { tokenUsers[session.tokenHash] = session.account; return session; };
+  Tutor.exists = async filter => matching(tutors,filter)[0] || null;
   Tutor.findOne = async filter => matching(tutors,filter)[0] || null;
   Tutor.findById = async id => matching(tutors,{_id:id})[0] || null;
   Tutor.find = filter => query(matching(tutors,filter));
@@ -84,8 +91,8 @@ test('direct ID access and restricted admin records do not leak',async()=>{
   assert.equal((await call('/tutors/'+bob._id,{auth:token})).status,404);
   for(const path of ['/payments','/messages','/auth/accounts']) assert.equal((await call(path,{auth:token})).status,403);
 });
-test('tutors cannot write or delete records or issue invitations',async()=>{
-  for(const path of ['/students','/tutors','/sessions','/payments','/payouts','/messages','/auth/invites/'+alice._id]){
+test('tutors cannot write or delete records or create tutor logins',async()=>{
+  for(const path of ['/students','/tutors','/sessions','/payments','/payouts','/messages','/auth/accounts/tutor/'+alice._id]){
     assert.equal((await call(path,{auth:token,method:'POST',body:{name:'Changed'}})).status,403,path);
   }
   for(const path of ['/students/1','/tutors/'+alice._id,'/sessions/1','/payments/1','/payouts/1']){
@@ -101,11 +108,39 @@ test('administrators retain broad read access',async()=>{
   assert.equal((await call('/payouts',{auth:adminToken})).body.length,2);
   assert.equal((await call('/payments',{auth:adminToken})).body.length,1);
 });
-test('signup requires a trusted setup code or matching tutor invitation',async()=>{
-  delete process.env.ADMIN_SETUP_CODE;
-  const body={email:'new@example.com',password:'valid-password',name:'New',academy:'Test',code:'untrusted'};
-  assert.equal((await call('/auth/signup',{method:'POST',body:{...body,role:'admin'}})).status,403);
+test('public signup is blocked and only an authenticated administrator can create a tutor login',async()=>{
+  const body={email:carol.email,password:'valid-password',name:'New',academy:'Test',role:'admin'};
+  assert.equal((await call('/auth/signup',{method:'POST',body})).status,403);
   assert.equal((await call('/auth/signup',{method:'POST',body:{...body,role:'tutor'}})).status,403);
+  const path='/auth/accounts/tutor/'+carol._id;
+  assert.equal((await call(path,{method:'POST',body})).status,401);
+  tutors.push(carol);
+  assert.equal((await call(path,{auth:token,method:'POST',body})).status,403);
+  assert.equal((await call(path,{auth:adminToken,method:'POST',body:{password:'short'}})).status,400);
+  const created=await call(path,{auth:adminToken,method:'POST',body});
+  assert.equal(created.status,201);
+  assert.equal(created.body.email,carol.email);
+  assert.equal(created.body.role,'tutor'); // ignore the request's forged admin role
+  assert.equal(created.body.tutorId,carol._id);
+  assert.equal(created.body.academy,users.admin.academy);
+  assert.equal(created.body.passwordHash,undefined);
+  assert.equal((await call(path,{auth:adminToken,method:'POST',body})).status,409);
+});
+test('admin and tutor use the same email/password login without an invitation code',async()=>{
+  users.admin.passwordHash=await hashPassword('admin-test-password');
+  const admin=await call('/auth/login',{method:'POST',body:{email:users.admin.email,password:'admin-test-password'}});
+  assert.equal(admin.status,200);
+  assert.equal(admin.body.user.role,'admin');
+  const tutor=await call('/auth/login',{method:'POST',body:{email:' SARA@example.com ',password:'valid-password',role:'admin'}});
+  assert.equal(tutor.status,200);
+  assert.equal(tutor.body.user.role,'tutor');
+  assert.equal(tutor.body.user.passwordHash,undefined);
+  assert.equal((await call('/auth/me',{auth:tutor.body.token})).body.tutorId,carol._id);
+  assert.deepEqual((await call('/students',{auth:tutor.body.token})).body,[]);
+  assert.equal((await call('/auth/login',{method:'POST',body:{email:carol.email,password:'wrong'}})).status,401);
+  carol.status='inactive';
+  assert.equal((await call('/auth/login',{method:'POST',body:{email:carol.email,password:'valid-password'}})).status,403);
+  assert.equal((await call('/students',{auth:tutor.body.token})).status,403);
 });
 test('passwords are hashed with random salt and verified',async()=>{
   const a=await hashPassword('password-for-test'), b=await hashPassword('password-for-test');

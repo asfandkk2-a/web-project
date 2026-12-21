@@ -1,17 +1,9 @@
 const mongoose = require('mongoose');
 
 async function connectDB() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    console.warn('MONGODB_URI is not set. Starting API without database connection.');
-    return;
-  }
-  try {
-    await mongoose.connect(uri);
-    console.log('MongoDB connected successfully');
-  } catch (error) {
-    console.error('MongoDB connection failed:', error.message);
-    process.exit(1);
-  }
+  // Keep existing configured Atlas/local databases, otherwise use local MongoDB.
+  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/tutorly';
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
+  console.log('MongoDB connected successfully');
 }
 module.exports = connectDB;

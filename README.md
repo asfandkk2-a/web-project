@@ -1,107 +1,108 @@
 # Tutorly
 
-Tutorly is a React/Vite frontend and Express/MongoDB backend for a single academy.
-Administrators manage tutors, students, recurring classes, student fees, and tutor
-payouts. Tutors have a read-only workspace showing their own records.
+Tutorly is a single-academy management application with a shared sign-in and
+two role-based dashboards. It uses React/Vite, Express and MongoDB.
 
-## Frontend
+## Run the project on your computer
 
-```bash
-npm install
-npm run dev
-```
+Use Node.js 20+ and either an existing MongoDB Atlas database or a running
+local MongoDB instance.
 
-Copy the root `.env.example` to `.env` and configure:
+1. Open the project root in VS Code and install both sets of dependencies:
 
-```env
-VITE_API_URL=http://localhost:5000/api
-```
+   ```bash
+   npm run setup
+   ```
 
-For a deployed frontend, set `VITE_API_URL` to the HTTPS backend URL ending in
-`/api`.
+2. Keep your existing `backend/.env` if it already contains a working MongoDB
+   connection string. If you do not have one, copy `backend/.env.example` to
+   `backend/.env`. The default is local MongoDB:
 
-## Backend
+   ```env
+   PORT=5000
+   MONGODB_URI=mongodb://127.0.0.1:27017/tutorly
+   CLIENT_URL=http://localhost:5173,http://127.0.0.1:5173
+   HOST=127.0.0.1
+   ```
 
-Copy `backend/.env.example` to `backend/.env`. Set a private MongoDB URI,
-the trusted frontend origin, and a strong administrator setup code.
+   If using Atlas, replace the URI with your private existing connection string.
+   Never commit the .env file or credentials. MongoDB must be running/reachable
+   before Tutorly starts.
 
-```env
-PORT=5000
-MONGODB_URI=your_private_mongodb_atlas_connection_string
-CLIENT_URL=http://localhost:5173
-ADMIN_SETUP_CODE=generate_your_own_long_random_code
-```
+3. **First time only:** create the first administrator in the terminal.
 
-Use a long random code (for example, generate one locally with
-`node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`).
-Never publish it, embed it in frontend code, or commit either .env file.
-For production, deploy the backend before the frontend, configure the correct
-HTTPS frontend origin, and ensure the MongoDB indexes are created.
+   ```bash
+   npm run setup:admin
+   ```
 
-```bash
-cd backend
-npm install
-npm run dev
-```
+   Enter your name, academy, email and password when prompted. If an
+   administrator already exists, use that account instead. Accounts already
+   created under the previous invitation workflow remain valid.
 
-## Set up the administrator and tutors
+4. Start both the backend and frontend together in a single terminal:
 
-1. On the sign-in screen, click **Create an account** and select
-   **Administrator**. Use the privately configured setup code.
-2. Sign in. Add tutor records on **Tutors** with their real work emails.
-3. For each tutor, click **Invite tutor** and share the one-time invitation
-   code privately. It expires after seven days; generating another invalidates
-   the previous code.
-4. The tutor selects **Tutor** when creating an account and enters the
-   matching work email and invitation. The server links the account to that
-   tutor's unique database ID, not a freely supplied name.
-5. Assign students and create classes through the administrator dashboard.
-6. Under **Payments → Tutor payouts**, add a payment for a selected tutor.
-   It starts Pending; only administrators can mark it Paid.
+   ```bash
+   npm run dev
+   ```
 
-Tutor accounts can read their own profile, assigned students, linked weekly
-classes (with start/end times) and tutor payouts. They cannot add, edit, or
-delete academy records, inspect other tutors' records, view student fees or
-admin message notes, or grant themselves administrator access.
+   Open http://localhost:5173. The frontend sends API requests through Vite's
+   same-origin proxy. There is no need to start a second backend terminal.
+   Press Ctrl+C to stop both services. The backend does not pretend to be
+   ready when the database cannot connect.
 
-The timetable reflects the existing weekly day/start/end model, not dated
-attendance history. The payment currency is USD, consistent with the existing
-student-fee UI; the separate legacy tutor hourly-rate field remains in rupees.
+   Alternatively, build and run the application on a single HTTP port:
 
-## Upgrade from the old version
+   ```bash
+   npm run build
+   npm start
+   ```
 
-- The previous frontend stored accounts/passwords in browser storage and used
-  public database endpoints. Those old sign-ins are no longer trusted. Create
-  a new administrator account and issue tutor invitations.
-- Existing MongoDB tutor and student records are preserved. Student assignments
-  already use tutor IDs.
-- Existing class records may contain only a teacher name. For privacy, these
-  are administrator-only until an administrator uses **Link tutor** on the
-  Schedule page. Newly created classes always use the tutor ID.
-- Previously entered student fees and message notes were browser-local. They
-  have not been automatically imported into MongoDB, and old fee payments are
-  **not** automatically treated as tutor payouts. Before switching versions,
-  an administrator should back up any real local fee/message records and
-  recreate them through the new admin pages; then remove the old local data
-  and obsolete plaintext browser-local account store from trusted devices.
-- Public access to the full schedule has been replaced with account sign-in
-  to prevent tutors or visitors from bypassing per-tutor access.
-- This retains the original single-academy architecture. Multi-academy tenancy
-  is not implemented. Anyone given the administrator setup code can register
-  as an administrator; keep that code private and unset it after provisioning
-  authorized admins. For production consider a shared rate limiter, account
-  recovery, and operational security monitoring.
+   Open http://127.0.0.1:5000 (or the configured backend port). For a separately
+   deployed frontend, set VITE_API_URL to the deployed API URL ending in /api
+   when building, and set CLIENT_URL and HOST on the backend appropriately.
+
+## Shared login, administrator and tutor accounts
+
+- Sign in with the administrator email and password from the setup command.
+- In **Tutors**, add a tutor record with their name, work email, and subject.
+- On the tutor card, select **Create login**, set and confirm a password.
+  Privately give the tutor their login email and password.
+- The tutor uses exactly the same sign-in page as the administrator. The
+  server selects the dashboard based on the stored account role. No
+  invitation code, administrator setup code, or role selector is required.
+- Assign students to tutors under **Students**, create classes under
+  **Schedule**, and add tutor payouts under **Payments → Tutor payouts**.
+
+Tutor accounts can view their own profile, assigned students, weekly classes
+(with start/end times), and tutor payouts. Administrators manage all records.
+The API enforces these restrictions regardless of which interface is used.
+Tutors cannot register themselves by claiming someone else's email, edit
+academy records, inspect other tutor records, or promote themselves to admin.
+
+## Upgrading existing Tutorly data
+
+- Keep the existing MongoDB database and backend/.env. Existing MongoDB
+  accounts, tutors, students, classes and payments are not deleted or migrated.
+- The original pre-authentication frontend stored sign-ins in browser
+  storage; those are not server accounts. Run the administrator setup command
+  once if you have never created a server administrator.
+- Previously generated invitations are no longer used.
+- Existing classes that have only a teacher name remain administrator-only
+  until you use **Link tutor** on Schedule. Newly created classes link by ID.
+- Student fees/message notes stored only in the old browser version are not
+  automatically imported. Old student fees are not tutor payouts.
+- The timetable follows a weekly day/start/end model. The payment currency
+  is USD, consistent with the existing student-fee UI; the separate tutor
+  hourly-rate field remains in rupees.
 
 ## Validation
 
 ```bash
-npm run build
-cd backend
 npm test
+npm run build
 ```
 
-The backend tests exercise actual HTTP routing and middleware with mocked
-database models: anonymous requests, two isolated tutor identities, direct
-record access, denied tutor mutations, administrator access, signup
-authorization and password hashing. A real MongoDB deployment should be
-tested using two invited tutor accounts before releasing the feature.
+Backend tests exercise HTTP routing and middleware with mocked database
+models. Verify the live MongoDB connection and two real tutor accounts
+locally before demonstrating. This is a local course project, not a
+production-ready multi-academy system.
