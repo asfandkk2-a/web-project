@@ -50,7 +50,7 @@ function Shell({ user, onSignIn, onSignOut }) {
     data, user, search, go: setPage,
     add: (key, body) => run(api(key, 'POST', body)),
     update: (key, id, body) => run(api(`${key}/${id}`, 'PUT', body)),
-    remove: (key, id) => confirm('Delete this class?') && run(api(`${key}/${id}`, 'DELETE'))
+    remove: (key, id) => confirm(key === 'sessions' ? 'Delete this class?' : 'Delete this record?') && run(api(`${key}/${id}`, 'DELETE'))
   };
 
   const Page = { Overview, Tutors, Students, Schedule, Payments, Admin }[page];
