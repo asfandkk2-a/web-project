@@ -47,7 +47,7 @@ export default function Schedule({ data, search, add, remove }) {
     <div className="event" key={session._id}>
       <b>{session.title}</b>
       <small>{session.start}–{session.end}</small>
-      <small>{session.tutor}, {session.student}</small>
+      <small>{session.tutor}</small>
       <button className="link" onClick={() => remove('sessions', session._id)}>Delete</button>
     </div>
   );
@@ -60,7 +60,6 @@ export default function Schedule({ data, search, add, remove }) {
       fields={[
         ['title', 'Class title'],
         ['tutor', 'Teacher name'],
-        ['student', 'Student name'],
         ['day', 'Day of week', 'select', DAYS],
         ['start', 'Start time', 'time'],
         ['end', 'End time', 'time']
