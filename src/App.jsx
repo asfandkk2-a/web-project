@@ -1,81 +1,105 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Auth from './Auth.jsx';
 import Schedule from './Schedule.jsx';
 import { Overview, Tutors, Students, Records } from './pages.jsx';
 import { Payments, Admin } from './Money.jsx';
-import { api, store, initials } from './api';
+import { TutorOverview, TutorStudents, TutorPayments, TutorProfile, Icon } from './TutorDashboard.jsx';
+import { api, store, clearAuth, initials } from './api';
 
 export default function App() {
-  const [user, setUser] = useState(() => JSON.parse(store().getItem('user') || 'null'));
-  const [showLogin, setShowLogin] = useState(false);
-
-  if (!user && showLogin) {
-    return <Auth onLogin={nextUser => { setUser(nextUser); setShowLogin(false); }} />;
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(() => Boolean(store().getItem('token')));
+  const [authError, setAuthError] = useState('');
+  useEffect(() => {
+    if (!store().getItem('token')) return;
+    api('auth/me').then(setUser).catch(err => {
+      clearAuth(); setAuthError(err.message);
+    }).finally(() => setChecking(false));
+  }, []);
+  async function signOut() {
+    try { await api('auth/logout', 'POST'); }
+    catch (err) { if (![401, 403].includes(err.status)) setAuthError('Signed out on this device; the remote session could not be revoked.'); }
+    finally { clearAuth(); setUser(null); }
   }
-
-  return <Shell user={user} onSignIn={() => setShowLogin(true)} onSignOut={() => setUser(null)} />;
+  if (checking) return <div className="loading-screen">Opening Tutorly…</div>;
+  if (!user) return <Auth initialError={authError} onLogin={nextUser => { setAuthError(''); setUser(nextUser); }} />;
+  return <Shell key={user.id} user={user} onSignOut={signOut} />;
 }
 
-function Shell({ user, onSignIn, onSignOut }) {
-  const [page, setPage] = useState(user ? 'Overview' : 'Schedule');
-  const [data, setData] = useState({ tutors: [], students: [], sessions: [], payments: [], messages: [] });
+const tutorPages = ['Overview', 'My students', 'Schedule', 'Payments', 'My profile'];
+const adminPages = ['Overview', 'Tutors', 'Students', 'Schedule', 'Payments', 'Messages', 'Admin'];
+const empty = { tutors: [], students: [], sessions: [], payments: [], payouts: [], messages: [], accounts: [] };
+
+function Shell({ user, onSignOut }) {
+  const isTutor = user.role === 'tutor';
+  const [page, setPage] = useState('Overview');
+  const [data, setData] = useState(empty);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
-
-  const load = async () => {
-    const keys = user ? Object.keys(data) : ['sessions'];
+  const [loading, setLoading] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const go = item => {
+    if (!(isTutor ? tutorPages : adminPages).includes(item)) return;
+    setPage(item); setSearch(''); setMenu(false);
+  };
+  const load = useCallback(async () => {
+    const keys = isTutor ? ['tutors', 'students', 'sessions', 'payouts'] : ['tutors', 'students', 'sessions', 'payments', 'payouts', 'messages', 'accounts'];
     try {
-      const results = await Promise.all(keys.map(async key => [key, await api(key)]));
-      setData(previous => ({ ...previous, ...Object.fromEntries(results) }));
+      const results = await Promise.all(keys.map(async key => [key, await api(key === 'accounts' ? 'auth/accounts' : key)]));
+      setData({ ...empty, ...Object.fromEntries(results) });
       setError('');
     } catch (requestError) {
+      setData(empty);
       setError(requestError.message);
-    }
-  };
+      if (requestError.status === 401) { clearAuth(); onSignOut(); }
+    } finally { setLoading(false); }
+  }, [isTutor, onSignOut]);
 
-  useEffect(() => { load(); }, [user]);
+  // Load once per signed-in account. Never load administrator datasets for a tutor.
+  useEffect(() => { load(); }, [isTutor]); // account changes remount this shell
 
-  const run = async promise => {
+  const mutate = async (path, method, body) => {
+    if (isTutor) throw new Error('Your tutor dashboard is read-only.');
     try {
-      const result = await promise;
+      const result = await api(path, method, body);
       await load();
       return result;
-    } catch (requestError) {
-      setError(requestError.message);
-      throw requestError;
-    }
+    } catch (err) { setError(err.message); throw err; }
   };
-
-  const props = {
-    data, user, search, go: setPage,
-    add: (key, body) => run(api(key, 'POST', body)),
-    update: (key, id, body) => run(api(`${key}/${id}`, 'PUT', body)),
-    remove: (key, id) => confirm(key === 'sessions' ? 'Delete this class?' : 'Delete this record?') && run(api(`${key}/${id}`, 'DELETE'))
+  const props = { data, user, search, go, readOnly: isTutor,
+    ...(isTutor ? {} : {
+      add: (key, body) => mutate(key, 'POST', body),
+      update: (key, id, body) => mutate(`${key}/${id}`, 'PUT', body),
+      remove: async (key, id) => {
+        if (!confirm(key === 'sessions' ? 'Delete this class?' : 'Delete this record?')) return;
+        try { await mutate(`${key}/${id}`, 'DELETE'); } catch { /* error shown above the page */ }
+      },
+      invite: id => api(`auth/invites/${id}`, 'POST')
+    })
   };
-
-  const Page = { Overview, Tutors, Students, Schedule, Payments, Admin }[page];
+  const Page = (isTutor
+    ? { Overview: TutorOverview, 'My students': TutorStudents, Schedule, Payments: TutorPayments, 'My profile': TutorProfile }
+    : { Overview, Tutors, Students, Schedule, Payments, Admin })[page];
 
   return <div className="app">
-    <nav>
-      <div className="logo"><i>ıl|</i>Tutorly</div>
-      {user ? <>
-        <div className="workspace"><i>{initials(user.academy)}</i><div><small>WORKSPACE</small><b>{user.academy}</b></div></div>
-        {['Overview', 'Tutors', 'Students', 'Schedule', 'Payments', 'Messages', 'Admin'].map(item =>
-          <button key={item} className={item === page ? 'on' : ''} onClick={() => { setPage(item); setSearch(''); }}>{item}</button>)}
-        <button onClick={() => { localStorage.removeItem('user'); sessionStorage.removeItem('user'); onSignOut(); setPage('Schedule'); }}>Sign out</button>
-      </> : <>
-        <button className="on">Schedule</button>
-        <button onClick={onSignIn}>Sign in</button>
-      </>}
+    <nav className={menu ? 'expanded' : ''}>
+      <div className="logo"><i className="brand-mark"><span/><span/><span/></i>Tutorly</div>
+      <div className="workspace"><i>{initials(user.academy)}</i><div><small>WORKSPACE</small><b>{user.academy}</b></div></div>
+      <small className="nav-heading">{isTutor ? 'TEACHING' : 'MANAGEMENT'}</small>
+      {(isTutor ? tutorPages : adminPages).map(item =>
+        <button key={item} className={item === page ? 'on' : ''} aria-current={item === page ? 'page' : undefined} onClick={() => go(item)}><Icon name={item}/>{item}</button>)}
+      <div className="nav-bottom"><small className="nav-heading">WORKSPACE</small><button onClick={onSignOut}><Icon name="Sign out"/>Sign out</button></div>
     </nav>
     <main>
       <header>
-        {user && <input placeholder="Search this page…" value={search} onChange={e => setSearch(e.target.value)} />}
-        {user && <div className="me"><i>{initials(user.name)}</i><div><b>{user.name}</b><small>Admin</small></div></div>}
+        <button className="mobile-menu" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Toggle navigation">☰</button>
+        <div className="header-search"><Icon name="Search"/><input aria-label="Search this page" placeholder="Search this page…" value={search} onChange={e => setSearch(e.target.value)}/></div>
+        <div className="me"><i>{initials(user.name)}</i><div><b>{user.name}</b><small>{isTutor ? 'Tutor' : 'Administrator'}</small></div></div>
       </header>
       <section>
-        {error && <p className="error">{error}</p>}
-        {Page ? <Page {...props} /> : user ? <Records key={page} kind={page} {...props} /> : <Schedule {...props} />}
+        {error && <div className="error notice" role="alert">{error} <button className="link" onClick={load}>Retry</button></div>}
+        {loading ? <div className="card">Loading your workspace…</div> : data !== empty ?
+          (Page ? <Page {...props} /> : !isTutor && <Records key={page} kind={page} {...props} />) : null}
       </section>
     </main>
   </div>;
