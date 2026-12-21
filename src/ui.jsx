@@ -1,12 +1,12 @@
 import { useState } from 'react';
 
-export function Title({ text, sub, button, fields, onSave, error }) {
+export function Title({ text, sub, eyebrow, button, fields, onSave, error }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   return <>
-    <div className="title"><div><h1>{text}</h1><p>{sub}</p></div>
-      {button && <button className="primary" onClick={() => setOpen(!open)}>+ {button}</button>}</div>
+    <div className="title"><div>{eyebrow && <p className="eyebrow date-label">{eyebrow}</p>}<h1>{text}</h1><p>{sub}</p></div>
+      {button && <button className="primary" onClick={() => setOpen(!open)}><span className="title-plus" aria-hidden="true">+</span>{button}</button>}</div>
     {open && <form className="card add" onSubmit={async e => {
       e.preventDefault(); setSaving(true); setSaveError('');
       try { const saved = await onSave(Object.fromEntries(new FormData(e.target))); if (saved !== false) setOpen(false); } catch (err) { setSaveError(err.message); } finally { setSaving(false); } }}>

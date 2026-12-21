@@ -63,8 +63,8 @@ local MongoDB instance.
 
 ## Admin and Tutor portals
 
-- Choose **Continue as Admin** on the landing page, then sign in with the administrator email and password from the setup command.
-- New tutors can select **Create a tutor account** on the landing page or **Sign up** in the Tutor portal, enter their
+- The landing screen is the Admin sign-in shown in the supplied design. Sign in with the administrator email and password from the setup command.
+- New tutors can select **Tutor portal** or **Sign up** on the landing page, enter their
   name, email and password, and open their own read-only dashboard. No
   invitation code is required. Each sign-up creates a new tutor record.
 - If a tutor's record already exists, sign-up cannot claim it by email.
@@ -73,7 +73,7 @@ local MongoDB instance.
 - Admin and Tutor have separate sign-in screens at `/#/admin/login` and
   `/#/tutor/login`. The server checks that credentials match the selected
   portal and selects the dashboard using the stored account role. No
-  invitation code is required. Public sign-up is for tutors only.
+  invitation code is required. Public sign-up is for tutors only. The original design’s Google sign-in button is replaced by a working portal-switch link; Google OAuth and email password recovery are not configured. Dashboard counts and charts use database records, not the Figma sample figures.
 - Assign students to tutors under **Students**, create classes under
   **Schedule**, and add tutor payouts under **Payments → Tutor payouts**.
 

@@ -12,6 +12,15 @@ const iconPaths = {
   'My profile': <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></>,
   'Sign out': <><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m5-14 5 5-5 5m-7-5h12"/></>,
   Search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
+  'Chevron right': <path d="m9 5 7 7-7 7"/>,
+  'Chevron down': <path d="m6 9 6 6 6-6"/>,
+  Plus: <path d="M12 5v14M5 12h14"/>,
+  Bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
+  Email: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></>,
+  Lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>,
+  Eye: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></>,
+  'Eye off': <><path d="m3 3 18 18M10.6 6.1 12 6c6.5 0 10 6 10 6a15 15 0 0 1-2.5 3.1M6.1 7.1C3.4 9 2 12 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.5"/></>,
+  More: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
   Clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
   Course: <><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/></>
 };
@@ -24,12 +33,40 @@ const week = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sun
 const asTime = minutes => `${String(Math.floor(minutes / 60)).padStart(2,'0')}:${String(minutes % 60).padStart(2,'0')}`;
 const timeMinutes = time => Number(time?.slice(0,2)) * 60 + Number(time?.slice(3,5));
 export const Status = ({ status }) => <span className={`status-pill ${['active','paid','upcoming'].includes(String(status).toLowerCase()) ? 'green' : 'neutral'}`}><span className="status-dot"/>{status ? String(status)[0].toUpperCase() + String(status).slice(1) : 'Unknown'}</span>;
-function StatCards({ values }) {
-  return <div className="tutor-stats">{values.map(([label, value, icon, color, hint]) => <div className="card stat" key={label}>
-    <div className={`stat-icon ${color}`}><Icon name={icon}/></div><div><small>{label}</small><strong>{value}</strong></div>{hint && <small className="stat-hint">{hint}</small>}
+export function dailySeries(rows, value = () => 1, stamp = row => row.createdAt, now = new Date()) {
+  return Array.from({length: 6}, (_, index) => {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (5 - index));
+    const end = new Date(day.getFullYear(), day.getMonth(), day.getDate()+1);
+    return rows.filter(row => {
+      const date = new Date(stamp(row));
+      return date >= day && date < end;
+    }).reduce((sum,row) => sum + Number(value(row) || 0),0);
+  });
+}
+export const weeklySeries = rows => week.map(day => rows.filter(row => row.day === day).length);
+function SparkBars({ values, description }) {
+  if (!values || !values.length) return null;
+  const max = Math.max(...values, 1);
+  return <div className="spark-bars" role="img" aria-label={description + ': ' + values.join(', ')} title={description}>
+    {values.map((value, index) => <span key={index} style={{ height: Math.max(3, value / max * 100) + '%' }}/>)}
+  </div>;
+}
+export function StatCards({ values }) {
+  return <div className="tutor-stats">{values.map(([label, value, icon, color, hint, series, seriesLabel]) => <div className={`card stat stat-${color}`} key={label}>
+    <div className={`stat-icon ${color}`}><Icon name={icon}/></div><div className="stat-value"><small>{label}</small><strong>{value}</strong></div>
+    <div className="stat-foot">{hint && <small className="stat-hint">{hint}</small>}<SparkBars values={series} description={seriesLabel || 'Record totals'}/></div>
   </div>)}</div>;
 }
 const courseCount = data => new Set(data.students.map(x => x.course).filter(Boolean)).size;
+function courseRecords(students) {
+  const byCourse = new Map();
+  for (const student of students) {
+    if(!student.course || !student.createdAt) continue;
+    const previous = byCourse.get(student.course);
+    if (!previous || new Date(student.createdAt)<new Date(previous.createdAt)) byCourse.set(student.course,student);
+  }
+  return [...byCourse.values()];
+}
 
 export function TutorOverview({ data, user, go, search }) {
   const now = new Date();
@@ -44,14 +81,14 @@ export function TutorOverview({ data, user, go, search }) {
   return <>
     <div className="title"><div><p className="eyebrow date-label">{now.toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' }).toUpperCase()}</p><h1>Good {time < 12 ? 'morning' : time < 17 ? 'afternoon' : 'evening'}, {user.name.split(' ')[0]}.</h1><p>Here’s your teaching overview at {user.academy} today.</p></div><span className="view-only"><Icon name="Admin"/>View only</span></div>
     <StatCards values={[
-      ['My students', data.students.length, 'Students', 'purple', 'Assigned enrollments'],
-      ['My courses', courseCount(data), 'Course', 'blue', 'Assigned student courses'],
-      ['Classes this week', data.sessions.length, 'Schedule', 'peach', 'Weekly timetable'],
-      ['Pending payout', money(total(data.payouts, 'Pending')), 'Payments', 'mint', 'Amount due to you']
+      ['My students', data.students.length, 'Students', 'purple', 'Assigned enrollments', dailySeries(data.students), 'New student records by day'],
+      ['My courses', courseCount(data), 'Course', 'blue', 'Assigned student courses', dailySeries(courseRecords(data.students)), 'Courses by first assigned student record day'],
+      ['Classes this week', data.sessions.length, 'Schedule', 'peach', 'Weekly timetable', weeklySeries(data.sessions), 'Classes Monday through Sunday'],
+      ['Pending payout', money(total(data.payouts, 'Pending')), 'Payments', 'mint', 'Amount due to you', dailySeries(data.payouts.filter(p => p.status==='Pending'),p=>p.amount), 'Pending payout records by creation day']
     ]}/>
     <div className="dashboard-panels">
       <div className="card panel"><div className="panel-title"><div><h3>Today’s schedule</h3><small>{today.length} {today.length === 1 ? 'class' : 'classes'} · {day}</small></div><button className="link" onClick={() => go('Schedule')}>View full schedule ›</button></div>
-        {today.length ? today.map(s => <div className="session-line" key={s._id}><div className="session-time"><b>{s.start}</b><small>{s.end}</small></div><div className="session-name"><b>{s.title}</b><small>{s.day}</small></div><Status status={timeMinutes(s.end) <= now.getHours()*60+now.getMinutes() ? 'Ended' : timeMinutes(s.start) <= now.getHours()*60+now.getMinutes() ? 'In progress' : 'Upcoming'}/></div>) : <p className="empty-state">No classes scheduled for today.</p>}
+        {today.length ? today.map(s => <div className="session-line" key={s._id}><div className="session-time"><b>{s.start}</b><small>{s.end}</small></div><div className="session-name"><b>{s.title}</b><small>{s.day} · {s.tutor || user.name}</small></div><Status status={timeMinutes(s.end) <= now.getHours()*60+now.getMinutes() ? 'Ended' : timeMinutes(s.start) <= now.getHours()*60+now.getMinutes() ? 'In progress' : 'Upcoming'}/><button type="button" className="more-button" aria-label={`Open schedule for ${s.title}`} title="Open schedule" onClick={()=>go('Schedule')}><Icon name="More"/></button></div>) : <p className="empty-state">No classes scheduled for today.</p>}
       </div>
       <div className="card panel"><div className="panel-title"><div><h3>Next class</h3><small>Your upcoming session</small></div><div className="stat-icon purple"><Icon name="Clock"/></div></div>
         {next ? <div className="next-class"><h3>{next.title}</h3><p>{next.offset === 0 ? 'Today' : next.offset === 1 ? 'Tomorrow' : next.day}</p><strong>{next.start}–{next.end}</strong></div> : <p className="empty-state">No upcoming classes.</p>}

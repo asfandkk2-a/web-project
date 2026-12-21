@@ -1,19 +1,66 @@
 import { useState } from 'react';
 import { Title, match } from './ui.jsx';
 import { initials } from './api';
+import { Icon, StatCards, Status, money, dailySeries, weeklySeries } from './TutorDashboard.jsx';
 
 const Stats = ({ items }) => <div className="grid">{items.map(([l, v]) => <div className="card" key={l}><small>{l}</small><strong>{v}</strong></div>)}</div>;
 
-export function Overview({ data, user, go, search }) {
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long' });
-  const list = data.sessions.filter(s => s.day === today && match(s, search));
-  const h = new Date().getHours();
-  const revenue = data.payments.filter(p => p.status === 'Paid').reduce((a, p) => a + p.amount, 0);
+const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const clockMinutes = value => Number(value?.slice(0,2))*60 + Number(value?.slice(3,5));
+const recordTime = row => row.updatedAt || row.createdAt;
+function activityTime(date, now) {
+  const minutes = Math.max(0,Math.floor((now.getTime() - new Date(date).getTime()) / 60000));
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} hr ago`;
+  return new Date(date).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+}
+function RecentActivity({ data, search, now }) {
+  const [expanded,setExpanded] = useState(false);
+  const events = [
+    ...data.tutors.map(t=>({id:'t'+t._id,name:t.name,text:'Tutor record added',date:t.createdAt,color:'purple'})),
+    ...data.students.map(s=>({id:'s'+s._id,name:s.name,text:'Student enrolled',date:s.createdAt,color:'blue'})),
+    ...data.sessions.map(s=>({id:'c'+s._id,name:s.title,text:`Class scheduled · ${s.tutor || s.day}`,date:s.createdAt,color:'peach'})),
+    ...data.payments.map(p=>({id:'p'+p._id,name:p.student || 'Student fee',text:`${p.status === 'Paid' ? 'Fee marked paid' : 'Fee recorded'} · ${money(p.amount)}`,date:recordTime(p),color:'mint'})),
+    ...data.payouts.map(p=>({id:'o'+p._id,name:p.tutorId?.name || 'Tutor payout',text:`Payout ${p.status === 'Paid' ? 'paid' : 'recorded'} · ${money(p.amount)}`,date:recordTime(p),color:'mint'})),
+    ...data.messages.map(m=>({id:'m'+m._id,name:m.to,text:'Message recorded',date:m.createdAt,color:'purple'})),
+  ].filter(e=>e.date && Number.isFinite(new Date(e.date).getTime()) && match(e,search)).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,expanded?15:5);
+  return <div className="card panel activity-panel">
+    <div className="panel-title"><div><h3>Recent activity</h3><small>Latest workspace updates</small></div><button type="button" className="more-button" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded} aria-label={expanded?"Show fewer activity records":"Show more activity records"} title={expanded?"Show fewer activity records":"Show more activity records"}><Icon name="More"/></button></div>
+    {events.length ? events.map(e=><div className="activity-line" key={e.id}><i className={'activity-avatar '+e.color}>{initials(e.name)}</i><div><p><b>{e.name}</b> · {e.text}</p><small>{activityTime(e.date,now)}</small></div></div>) : <p className="empty-state">No recent workspace activity.</p>}
+  </div>;
+}
+
+export function Overview({ data, user, go, search, add }) {
+  const now = new Date(), h = now.getHours();
+  const today = now.toLocaleDateString('en-US', { weekday: 'long' });
+  const list = data.sessions.filter(s => s.day === today && match(s, search)).sort((a,b)=>a.start.localeCompare(b.start));
+  const inMonth = timestamp => {
+    const date = new Date(timestamp);
+    return date.getFullYear()===now.getFullYear() && date.getMonth()===now.getMonth();
+  };
+  const activeTutors = data.tutors.filter(t=>t.status !== 'inactive');
+  const monthlyPaid = data.payments.filter(p=>p.status==='Paid' && inMonth(recordTime(p)));
+  const revenue = monthlyPaid.reduce((a,p)=>a+Number(p.amount||0),0);
+  const scheduledToday = data.sessions.filter(s=>s.day===today);
+  const teacherCount = new Set(scheduledToday.map(s=>s.tutorId || s.tutor).filter(Boolean)).size;
+  const newTutors = activeTutors.filter(t=>inMonth(t.createdAt)).length;
+  const newStudents = data.students.filter(t=>inMonth(t.createdAt)).length;
+  const minute = now.getHours()*60+now.getMinutes();
   return <>
-    <Title text={`Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}.`} sub={`Here’s what’s happening at ${user.academy} today.`} />
-    <Stats items={[[ 'Active tutors', data.tutors.length ], [ 'Total students', data.students.length ], [ 'Total sessions', data.sessions.length ], [ 'Revenue received', '$' + revenue.toLocaleString() ]]} />
-    <div className="card"><div className="title"><h3>Today’s schedule</h3><button className="link" onClick={() => go('Schedule')}>View full schedule</button></div>
-      {list.length ? list.map(s => <p className="line" key={s._id}><b>{s.start}–{s.end}</b> {s.title}<small>{s.tutor}</small></p>) : <p>No sessions today. Add one from Schedule.</p>}
+    <Title eyebrow={now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}).toUpperCase()} text={`Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}.`} sub={`Here’s what’s happening at ${user.academy} today.`}
+      button="New session" fields={[['title','Class name'],['tutorId','Teacher','select',data.tutors.map(t=>({value:t._id,label:t.name}))],['day','Day','select',days],['start','Start time','time'],['end','End time','time']]} onSave={async form=>{ if(form.start>=form.end) throw Error('End time must be later than start time.'); await add('sessions',form); }}/>
+    <StatCards values={[
+      ['Active tutors',activeTutors.length,'Tutors','purple',`+${newTutors} this month`,dailySeries(activeTutors),'New active tutor records by day'],
+      ['Total students',data.students.length,'Students','blue',`+${newStudents} this month`,dailySeries(data.students),'New student records by day'],
+      ['Sessions this week',data.sessions.length,'Schedule','peach',`${scheduledToday.length} scheduled today`,weeklySeries(data.sessions),'Sessions Monday through Sunday'],
+      ['Revenue this month',new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2}).format(revenue),'Payments','mint',`${monthlyPaid.length} paid records`,dailySeries(monthlyPaid,p=>p.amount,recordTime),'Paid fee records by last update day']
+    ]}/>
+    <div className="dashboard-panels">
+      <div className="card panel"><div className="panel-title"><div><h3>Today’s schedule</h3><small>{scheduledToday.length} {scheduledToday.length === 1?'session':'sessions'} · {teacherCount} {teacherCount===1?'tutor':'tutors'}</small></div><button className="link panel-link" onClick={()=>go('Schedule')}>View full schedule <Icon name="Chevron right"/></button></div>
+        {list.length ? list.map(s=><div className="session-line" key={s._id}><div className="session-time"><b>{s.start}</b><small>{s.end}</small></div><div className="session-name"><b>{s.title}</b><small>{s.tutor || 'Unassigned tutor'}</small></div><Status status={clockMinutes(s.end)<=minute?'Ended':clockMinutes(s.start)<=minute?'In progress':'Upcoming'}/><button className="more-button" aria-label={`Open schedule for ${s.title}`} title="Open schedule" onClick={()=>go('Schedule')}><Icon name="More"/></button></div>) : <p className="empty-state">No sessions match this view.</p>}
+      </div>
+      <RecentActivity data={data} now={now} search={search}/>
     </div>
   </>;
 }
